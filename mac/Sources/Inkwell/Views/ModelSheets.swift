@@ -101,7 +101,13 @@ struct AddKeySheet: View {
             TextField("Label", text: $m.label, prompt: Text("e.g. Personal, Project 2 (optional)"))
                 .textFieldStyle(.roundedBorder)
             if let url = kind.keyURL {
-                Link("Get a free key from \(kind == .gemini ? "Google AI Studio" : "GroqCloud") →", destination: url)
+                let name = switch kind {
+                case .gemini: "Google AI Studio"
+                case .groq: "GroqCloud"
+                case .openRouter: "OpenRouter"
+                default: kind.displayName
+                }
+                Link("Get a \(kind == .openRouter ? "" : "free ")key from \(name) →", destination: url)
                     .font(.caption)
             }
         }
@@ -188,12 +194,26 @@ struct ModelPickerList: View {
     let loading: Bool
     @Binding var selection: [String]
     @Binding var customID: String
+    @StateObject private var search = ViewState("")
 
     private var catalog: [ModelInfo] { ModelCatalog.models(for: kind) }
+
+    private func matches(_ text: String) -> Bool {
+        let q = search.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return q.isEmpty || text.lowercased().contains(q)
+    }
+
+    private var filteredCatalog: [ModelInfo] {
+        catalog.filter { matches($0.id) || matches($0.name) || matches($0.note) }
+    }
 
     private var extras: [RemoteModel] {
         let known = Set(catalog.map(\.id))
         return remote.filter { !known.contains($0.id) }.sorted { $0.id < $1.id }
+    }
+
+    private var filteredExtras: [RemoteModel] {
+        extras.filter { matches($0.id) || matches($0.displayName) }
     }
 
     private var customSelected: [String] {
@@ -202,50 +222,65 @@ struct ModelPickerList: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("FREE MODELS").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                ForEach(catalog) { info in
-                    row(id: info.id, title: info.name, note: info.note,
-                        badge: info.recommended ? .recommended : (info.preview ? .preview : nil),
-                        available: remote.isEmpty || remote.contains { $0.id == info.id } || info.id.hasSuffix("-latest"))
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Search models (e.g. free, gemma, llama)…", text: $search.value)
+                .textFieldStyle(.roundedBorder)
 
-                if loading {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Loading models your key can access…").font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(kind == .openRouter ? "FREE / RECOMMENDED" : "FREE MODELS").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    ForEach(filteredCatalog) { info in
+                        row(id: info.id, title: info.name, note: info.note,
+                            badge: info.recommended ? .recommended : (info.preview ? .preview : nil),
+                            available: remote.isEmpty || remote.contains { $0.id == info.id } || info.id.hasSuffix("-latest") || info.id.hasSuffix(":free"))
                     }
-                    .padding(.top, 6)
-                }
 
-                if !extras.isEmpty {
-                    Text("ALSO AVAILABLE ON YOUR KEY").font(.caption2.weight(.bold)).foregroundStyle(.secondary).padding(.top, 10)
-                    Text("Not verified as free. Paid-only models usually fail with a quota error on free keys.")
-                        .font(.caption2).foregroundStyle(.tertiary)
-                    ForEach(extras) { r in
-                        row(id: r.id, title: r.displayName, note: nil,
-                            badge: ModelCatalog.isKnownPaid(r.id, kind: kind) ? .paid : .unverified, available: true)
+                    if loading {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(kind == .openRouter ? "Loading free models from OpenRouter…" : "Loading models your key can access…")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 6)
                     }
-                }
 
-                ForEach(customSelected, id: \.self) { id in
-                    row(id: id, title: id, note: "Custom model ID", badge: .unverified, available: true)
-                }
+                    if !filteredExtras.isEmpty {
+                        Text(kind == .openRouter ? "MORE MODELS FROM OPENROUTER" : "ALSO AVAILABLE ON YOUR KEY")
+                            .font(.caption2.weight(.bold)).foregroundStyle(.secondary).padding(.top, 10)
+                        if kind == .openRouter {
+                            Text("Free models show first. Models without \":free\" may use credits.")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        } else {
+                            Text("Not verified as free. Paid-only models usually fail with a quota error on free keys.")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        ForEach(filteredExtras) { r in
+                            let free = r.id.hasSuffix(":free") || r.id == "openrouter/free"
+                            row(id: r.id, title: r.displayName, note: nil,
+                                badge: free ? nil : (ModelCatalog.isKnownPaid(r.id, kind: kind) ? .paid : .unverified), available: true)
+                        }
+                    }
 
-                HStack {
-                    TextField("Add a model ID manually", text: $customID)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption.monospaced())
-                        .onSubmit(addCustom)
-                    Button("Add", action: addCustom)
-                        .disabled(customID.trimmingCharacters(in: .whitespaces).isEmpty)
+                    let filteredCustom = customSelected.filter { matches($0) }
+                    ForEach(filteredCustom, id: \.self) { id in
+                        row(id: id, title: id, note: "Custom model ID", badge: .unverified, available: true)
+                    }
+
+                    HStack {
+                        TextField("Add a model ID manually", text: $customID)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption.monospaced())
+                            .onSubmit(addCustom)
+                        Button("Add", action: addCustom)
+                            .disabled(customID.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    .padding(.top, 8)
                 }
-                .padding(.top, 8)
+                .padding(2)
             }
-            .padding(2)
         }
         .animation(.smooth(duration: 0.25), value: selection)
+        .animation(.smooth(duration: 0.2), value: search.value)
     }
 
     private enum Badge { case recommended, preview, paid, unverified }

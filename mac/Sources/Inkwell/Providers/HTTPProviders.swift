@@ -36,6 +36,12 @@ enum HTTPProviders {
                 // A model that doesn't accept our reasoning tweaks — retry plainly.
                 return try await groq(key: key, model: model, system: system, user: user, tuned: false)
             }
+        case .openRouter:
+            do {
+                return try await openRouter(key: key, model: model, system: system, user: user, tuned: true)
+            } catch AIError.badRequest(let msg) where msg.lowercased().contains("reason") || msg.lowercased().contains("property") {
+                return try await openRouter(key: key, model: model, system: system, user: user, tuned: false)
+            }
         default:
             throw AIError.notConfigured("Not an API provider")
         }
@@ -95,11 +101,14 @@ enum HTTPProviders {
                          outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0))
     }
 
-    // MARK: Groq (OpenAI-compatible)
+    // MARK: Groq / OpenRouter (OpenAI-compatible)
 
     private struct ChatResponse: Decodable {
         struct Choice: Decodable {
-            struct Message: Decodable { let content: String? }
+            struct Message: Decodable {
+                let content: String?
+                let reasoning: String?
+            }
             let message: Message
             let finish_reason: String?
         }
@@ -137,6 +146,33 @@ enum HTTPProviders {
                          outputTokens: r.usage?.completion_tokens ?? 0)
     }
 
+    private static func openRouter(key: String, model: String, system: String, user: String, tuned: Bool) async throws -> RawResult {
+        var req = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("https://inkwell.rahuldevbanjara.com.np", forHTTPHeaderField: "HTTP-Referer")
+        req.setValue("Inkwell", forHTTPHeaderField: "X-Title")
+        var body: [String: Any] = [
+            "model": model,
+            "temperature": 0.3,
+            "messages": [["role": "system", "content": system], ["role": "user", "content": user]],
+        ]
+        if tuned {
+            // Ask reasoning models to keep reasoning out of the answer; ignored by models that don't support it.
+            body["include_reasoning"] = false
+        }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let data = try await send(req, kind: .openRouter, model: model)
+        let r = try JSONDecoder().decode(ChatResponse.self, from: data)
+        if r.choices.first?.finish_reason == "content_filter" { throw AIError.blocked("content filter") }
+        let text = r.choices.first?.message.content ?? ""
+        return RawResult(text: text,
+                         inputTokens: r.usage?.prompt_tokens ?? 0,
+                         outputTokens: r.usage?.completion_tokens ?? 0)
+    }
+
     // MARK: - Model lists (also used to validate a key)
 
     static func listModels(kind: ProviderKind, key: String) async throws -> [RemoteModel] {
@@ -167,6 +203,44 @@ enum HTTPProviders {
                 .filter { $0.active ?? true }
                 .map { RemoteModel(id: $0.id, displayName: $0.id) }
                 .filter { ModelCatalog.isChatModel($0.id, kind: .groq) }
+        case .openRouter:
+            // Validate the key (the models endpoint is public and would accept an invalid key).
+            var keyReq = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/key")!)
+            keyReq.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            _ = try await send(keyReq, kind: .openRouter, model: "")
+
+            var req = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/models")!)
+            req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            let data = try await send(req, kind: .openRouter, model: "")
+            struct List: Decodable {
+                struct Pricing: Decodable { let prompt: String?; let completion: String? }
+                struct Arch: Decodable { let output_modalities: [String]?; let modality: String? }
+                struct M: Decodable { let id: String; let name: String?; let pricing: Pricing?; let architecture: Arch? }
+                let data: [M]
+            }
+            let list = try JSONDecoder().decode(List.self, from: data)
+            func isFree(_ m: List.M) -> Bool {
+                guard let p = m.pricing else { return m.id.hasSuffix(":free") || m.id == "openrouter/free" }
+                let prompt = Double(p.prompt ?? "1") ?? 1
+                let completion = Double(p.completion ?? "1") ?? 1
+                return prompt == 0 && completion == 0
+            }
+            return list.data
+                .filter { m in
+                    guard ModelCatalog.isChatModel(m.id, kind: .openRouter) else { return false }
+                    let outs = m.architecture?.output_modalities ?? []
+                    if !outs.isEmpty && !outs.contains("text") { return false }
+                    if let modality = m.architecture?.modality?.lowercased(), !modality.isEmpty {
+                        guard modality.contains("->text") else { return false }
+                    }
+                    return true
+                }
+                .sorted { a, b in
+                    let af = isFree(a); let bf = isFree(b)
+                    if af != bf { return af && !bf }
+                    return (a.name ?? a.id) < (b.name ?? b.id)
+                }
+                .map { RemoteModel(id: $0.id, displayName: $0.name ?? $0.id) }
         default:
             return []
         }
@@ -229,8 +303,14 @@ enum HTTPProviders {
         switch status {
         case 401:
             return .invalidKey(msg)
+        case 402:
+            return .rateLimited(retryAfter: nil, daily: false, message: "No credits available for this OpenRouter key/model. Add credits or pick a free model. \(msg)")
         case 403:
             // Gemini 403s cover leaked/blocked keys, billing holds and "free tier not available here".
+            // OpenRouter 403 can also mean key disabled or model not allowed.
+            if kind == .openRouter && (lower.contains("model") || lower.contains("provider")) {
+                return .modelUnavailable(model)
+            }
             return .invalidKey(msg)
         case 404:
             return .modelUnavailable(model)
@@ -256,7 +336,8 @@ enum HTTPProviders {
                 return .invalidKey(msg)
             }
             if lower.contains("decommissioned") || lower.contains("model_not_found")
-                || (lower.contains("model") && (lower.contains("not found") || lower.contains("not supported") || lower.contains("does not exist"))) {
+                || (lower.contains("model") && (lower.contains("not found") || lower.contains("not supported") || lower.contains("does not exist") || lower.contains("not a valid")))
+                || lower.contains("no endpoints found") {
                 return .modelUnavailable(model)
             }
             if lower.contains("context") || lower.contains("too long") || lower.contains("too large") || lower.contains("exceeds") {

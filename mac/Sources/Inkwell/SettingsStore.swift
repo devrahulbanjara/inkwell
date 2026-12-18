@@ -54,11 +54,19 @@ final class SettingsStore: ObservableObject {
     // MARK: API provider settings
 
     func api(_ kind: ProviderKind) -> APIProviderSettings {
-        kind == .groq ? prefs.groq : prefs.gemini
+        switch kind {
+        case .groq: return prefs.groq
+        case .openRouter: return prefs.openRouter
+        default: return prefs.gemini
+        }
     }
 
     func updateAPI(_ kind: ProviderKind, _ change: (inout APIProviderSettings) -> Void) {
-        if kind == .groq { change(&prefs.groq) } else { change(&prefs.gemini) }
+        switch kind {
+        case .groq: change(&prefs.groq)
+        case .openRouter: change(&prefs.openRouter)
+        default: change(&prefs.gemini)
+        }
     }
 
     func cli(_ kind: ProviderKind) -> CLIProviderSettings {

@@ -17,6 +17,7 @@ enum ModelCatalog {
         switch kind {
         case .gemini: return gemini
         case .groq: return groq
+        case .openRouter: return openRouter
         case .claudeCode: return claude
         case .codex: return []
         }
@@ -27,6 +28,7 @@ enum ModelCatalog {
         switch kind {
         case .gemini: return ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
         case .groq: return ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+        case .openRouter: return ["openrouter/free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]
         case .claudeCode: return ["haiku"]
         case .codex: return []
         }
@@ -34,7 +36,7 @@ enum ModelCatalog {
 
     /// Friendly name for any known model ID ("gemini-3.8-flash" → "Gemini 3.8 Flash").
     static func displayName(_ id: String) -> String {
-        (gemini + groq + claude).first { $0.id == id }?.name ?? id
+        (gemini + groq + openRouter + claude).first { $0.id == id }?.name ?? id
     }
 
     static func info(_ id: String, kind: ProviderKind) -> ModelInfo? {
@@ -48,6 +50,8 @@ enum ModelCatalog {
             return id.contains("-pro") || id.hasPrefix("gemini-4") || id.hasPrefix("gemini-2.5")
         case .groq:
             return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "minimaxai/minimax-m2.7"].contains(id)
+        case .openRouter:
+            return !(id.hasSuffix(":free") || id == "openrouter/free")
         default:
             return false
         }
@@ -81,6 +85,21 @@ enum ModelCatalog {
                   note: "Preview · strong multilingual", preview: true),
     ]
 
+    // MARK: OpenRouter — free models (pricing 0). The live model list is fetched from OpenRouter when you add a key.
+
+    static let openRouter: [ModelInfo] = [
+        ModelInfo(id: "openrouter/free", name: "OpenRouter Free Router",
+                  note: "Free · automatically picks a free model", recommended: true),
+        ModelInfo(id: "google/gemma-4-31b-it:free", name: "Gemma 4 31B (free)",
+                  note: "Free · strong general model"),
+        ModelInfo(id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)",
+                  note: "Free · fast"),
+        ModelInfo(id: "z-ai/glm-5.3:free", name: "GLM 5.3 (free)",
+                  note: "Free · strong multilingual/coding"),
+        ModelInfo(id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)",
+                  note: "Free · Mixture-of-experts, efficient"),
+    ]
+
     // MARK: Claude Code — model aliases accepted by `claude --model`.
 
     static let claude: [ModelInfo] = [
@@ -94,9 +113,14 @@ enum ModelCatalog {
     static func isChatModel(_ id: String, kind: ProviderKind) -> Bool {
         let lower = id.lowercased()
         let blocked = ["embedding", "embed", "image", "imagen", "veo", "tts", "audio", "live", "transcribe",
-                       "whisper", "orpheus", "guard", "safeguard", "aqa", "robotics", "computer-use", "omni", "native"]
+                       "whisper", "orpheus", "guard", "safeguard", "aqa", "robotics", "computer-use", "omni", "native",
+                       "lyria", "music", "suno"]
         if blocked.contains(where: { lower.contains($0) }) { return false }
         if kind == .gemini { return lower.hasPrefix("gemini") || lower.hasPrefix("gemma") }
+        if kind == .openRouter {
+            // OpenRouter hosts many modalities; keep text-capable chat models.
+            return !lower.contains("text-to-speech") && !lower.contains("speech-to-text")
+        }
         return true
     }
 }

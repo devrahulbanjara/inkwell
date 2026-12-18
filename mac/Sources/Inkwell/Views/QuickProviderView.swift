@@ -288,7 +288,8 @@ struct QuickProviderView: View {
             }
             HStack {
                 if let url = kind.keyURL {
-                    Link("Get a free key →", destination: url).font(.caption)
+                    let label = kind == .openRouter ? "Get a key →" : "Get a free key →"
+                    Link(label, destination: url).font(.caption)
                 }
                 Spacer()
                 Button(action: addKey) {

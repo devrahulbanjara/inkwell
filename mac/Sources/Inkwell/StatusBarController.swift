@@ -188,7 +188,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let item = submenu("Model", symbol: "cpu")
         guard let sub = item.submenu else { return nil }
         switch kind {
-        case .gemini, .groq:
+        case .gemini, .groq, .openRouter:
             let order = settings.effectiveModels(kind)
             let catalog = ModelCatalog.models(for: kind)
             let custom = order.filter { id in !catalog.contains { $0.id == id } }
@@ -264,7 +264,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             self?.showPopover(page: .provider(kind, addKey: true))
         })
         if let url = kind.keyURL {
-            sub.addItem(action("Get a Free \(kind.displayName) Key", symbol: "arrow.up.forward.square") {
+            let label = kind == .openRouter ? "Get an OpenRouter Key" : "Get a Free \(kind.displayName) Key"
+            sub.addItem(action(label, symbol: "arrow.up.forward.square") {
                 NSWorkspace.shared.open(url)
             })
         }

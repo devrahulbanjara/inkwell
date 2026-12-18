@@ -25,6 +25,7 @@ struct ProviderLogo: View {
         switch kind {
         case .gemini: return .white
         case .groq: return Color(red: 0.96, green: 0.31, blue: 0.21)        // Groq orange #F55036
+        case .openRouter: return .white                                      // OpenRouter glyph on light
         case .claudeCode: return Color(red: 0.97, green: 0.95, blue: 0.91)   // warm cream
         case .codex: return .black
         }
@@ -43,6 +44,9 @@ struct ProviderLogo: View {
             }
         case .groq:
             LogoPath(data: LogoData.groq).fill(.white, style: FillStyle(eoFill: true))
+        case .openRouter:
+            LogoPath(data: LogoData.openRouter)
+                .fill(Color(red: 0.463, green: 0.141, blue: 0.957), style: FillStyle(eoFill: true)) // #7624F4
         case .claudeCode:
             LogoPath(data: LogoData.claude).fill(Color(red: 0.851, green: 0.467, blue: 0.341))  // #D97757
         case .codex:
@@ -131,6 +135,16 @@ private enum LogoData {
         22.063, 1, 6.027, 22.227, 1, 5.31, 21.857, 1, 5.377, 21.195, 1, 5.778, 20.606, 1, 8.166, 17.57, 1, 9.606,
         15.688, 1, 10.536, 14.602, 1, 10.53, 14.444, 1, 10.475, 14.444, 1, 4.132, 18.56, 1, 3.002, 18.706, 1, 2.515,
         18.25, 1, 2.576, 17.504, 1, 2.807, 17.261, 1, 4.715, 15.949, 1, 4.709, 15.955, 3
+    ]
+
+    // OpenRouter glyph (brand asset: https://openrouter.ai/brand/v2/openrouter-glyph-light.svg), normalized to 24×24.
+    static let openRouter: [Double] = [
+        0, 17.593, 4.685, 2, 20.018, 4.685, 21.983, 6.65, 21.983, 9.074, 2, 21.983, 11.498, 20.018, 13.463,
+        17.593, 13.463, 1, 21.947, 17.817, 2, 22.5, 18.37, 22.108, 19.315, 21.326, 19.315, 1, 8.815, 19.315,
+        2, 4.775, 19.315, 1.5, 16.04, 1.5, 12, 2, 1.5, 7.96, 4.775, 4.685, 8.815, 4.685, 1, 17.593, 4.685, 3,
+        0, 8.815, 7.611, 2, 6.391, 7.611, 4.426, 9.576, 4.426, 12, 2, 4.426, 14.424, 6.391, 16.389, 8.815,
+        16.389, 2, 11.239, 16.389, 13.204, 14.424, 13.204, 12, 2, 13.204, 9.576, 11.239, 7.611, 8.815, 7.611,
+        3
     ]
 
     static let openAI: [Double] = [

@@ -12,6 +12,7 @@ extension ProviderKind {
         switch self {
         case .gemini: return .blue
         case .groq: return .orange
+        case .openRouter: return Color(red: 0.42, green: 0.36, blue: 0.90)
         case .claudeCode: return Color(red: 0.85, green: 0.47, blue: 0.34)
         case .codex: return .teal
         }

@@ -5,6 +5,7 @@ import Foundation
 enum ProviderKind: String, Codable, CaseIterable, Identifiable {
     case gemini
     case groq
+    case openRouter
     case claudeCode
     case codex
 
@@ -14,6 +15,7 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gemini: return "Gemini"
         case .groq: return "Groq"
+        case .openRouter: return "OpenRouter"
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
         }
@@ -23,6 +25,7 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gemini: return "Google · free API keys"
         case .groq: return "Groq · free API keys"
+        case .openRouter: return "OpenRouter · free & paid models"
         case .claudeCode: return "Your Claude plan, via the CLI"
         case .codex: return "Your ChatGPT plan, via the CLI"
         }
@@ -32,17 +35,19 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gemini: return "sparkle"
         case .groq: return "bolt.fill"
+        case .openRouter: return "point.3.connected.trianglepath.dotted"
         case .claudeCode: return "asterisk"
         case .codex: return "terminal.fill"
         }
     }
 
-    var usesAPIKeys: Bool { self == .gemini || self == .groq }
+    var usesAPIKeys: Bool { self == .gemini || self == .groq || self == .openRouter }
 
     var keyURL: URL? {
         switch self {
         case .gemini: return URL(string: "https://aistudio.google.com/apikey")
         case .groq: return URL(string: "https://console.groq.com/keys")
+        case .openRouter: return URL(string: "https://openrouter.ai/keys")
         default: return nil
         }
     }
@@ -51,6 +56,7 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gemini: return "AIza…"
         case .groq: return "gsk_…"
+        case .openRouter: return "sk-or-…"
         default: return ""
         }
     }
@@ -143,6 +149,7 @@ struct Preferences: Codable {
     var activeProvider: ProviderKind = .gemini
     var gemini = APIProviderSettings(models: ModelCatalog.defaultModelIDs(for: .gemini))
     var groq = APIProviderSettings(models: ModelCatalog.defaultModelIDs(for: .groq))
+    var openRouter = APIProviderSettings(models: ModelCatalog.defaultModelIDs(for: .openRouter))
     var claude = CLIProviderSettings(model: "haiku")
     var codex = CLIProviderSettings(model: "")
     var templates: [Template] = Template.defaults
@@ -160,6 +167,7 @@ struct Preferences: Codable {
         activeProvider = (try? c.decodeIfPresent(ProviderKind.self, forKey: .activeProvider)) ?? d.activeProvider
         gemini = (try? c.decodeIfPresent(APIProviderSettings.self, forKey: .gemini)) ?? d.gemini
         groq = (try? c.decodeIfPresent(APIProviderSettings.self, forKey: .groq)) ?? d.groq
+        openRouter = (try? c.decodeIfPresent(APIProviderSettings.self, forKey: .openRouter)) ?? d.openRouter
         claude = (try? c.decodeIfPresent(CLIProviderSettings.self, forKey: .claude)) ?? d.claude
         codex = (try? c.decodeIfPresent(CLIProviderSettings.self, forKey: .codex)) ?? d.codex
         templates = (try? c.decodeIfPresent([Template].self, forKey: .templates)) ?? d.templates

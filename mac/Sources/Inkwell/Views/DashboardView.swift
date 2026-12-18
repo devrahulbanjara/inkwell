@@ -168,7 +168,7 @@ struct DashboardView: View {
         let options: [ModelInfo]
         let current: String
         switch kind {
-        case .gemini, .groq:
+        case .gemini, .groq, .openRouter:
             guard settings.hasUsableKey(kind) else { return nil }
             options = ModelCatalog.models(for: kind)
             current = settings.effectiveModels(kind).first ?? ""

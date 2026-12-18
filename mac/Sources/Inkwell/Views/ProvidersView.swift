@@ -228,7 +228,8 @@ private struct APIProviderDetail: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No \(kind.displayName) keys yet.").font(.callout.weight(.medium))
                     if let url = kind.keyURL {
-                        Link("Get a free \(kind.displayName) API key →", destination: url).font(.callout)
+                        let label = kind == .openRouter ? "Get an OpenRouter API key →" : "Get a free \(kind.displayName) API key →"
+                        Link(label, destination: url).font(.callout)
                     }
                 }
                 .padding(14)
@@ -248,6 +249,11 @@ private struct APIProviderDetail: View {
 
             if kind == .gemini {
                 Label("Gemini limits are per Google Cloud project. Keys from the same project share one quota, so create extra keys in different projects.",
+                      systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if kind == .openRouter {
+                Label("OpenRouter gives access to many models with one key. Pick models ending in \":free\" for no-cost use, or add credits for paid models. Model availability and limits depend on OpenRouter and the upstream provider.",
                       systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
             }
