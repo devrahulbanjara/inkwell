@@ -23,12 +23,21 @@ private struct GeneralTab: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var settings: SettingsStore
 
+    private var showMenuBarIcon: Binding<Bool> {
+        Binding(get: { settings.prefs.showMenuBarIcon },
+                set: { newValue in
+                    settings.prefs.showMenuBarIcon = newValue
+                    NotificationCenter.default.post(name: .inkwellMenuBarVisibilityChanged, object: nil)
+                })
+    }
+
     var body: some View {
         Form {
             Section("Behaviour") {
                 Toggle("Enable triggers", isOn: $settings.prefs.isEnabled)
                 Toggle("Play sounds", isOn: $settings.prefs.playSounds)
                 Toggle("Show floating indicator while working", isOn: $settings.prefs.showHUD)
+                Toggle("Show in menu bar", isOn: showMenuBarIcon)
                 Toggle("Launch at login", isOn: $app.launchAtLogin)
             }
 

@@ -21,7 +21,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory) // no Dock icon, even when run with `swift run`
         if Screenshots.runIfRequested() { return }
         statusBar = StatusBarController(app: app)
+        statusBar?.applyVisibility()
         app.start()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if flag { return true }
+        // When the menu bar icon is hidden, reopening from the Dock gives access back.
+        if app.settings.prefs.showMenuBarIcon {
+            statusBar?.showPopover(page: .dashboard)
+        } else {
+            SettingsWindow.shared.show(app)
+        }
+        return true
     }
 }
 

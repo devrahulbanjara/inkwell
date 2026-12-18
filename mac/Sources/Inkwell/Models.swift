@@ -148,6 +148,7 @@ struct Preferences: Codable {
     var templates: [Template] = Template.defaults
     var playSounds = true
     var showHUD = true
+    var showMenuBarIcon = true
 
     init() {}
 
@@ -164,6 +165,7 @@ struct Preferences: Codable {
         templates = (try? c.decodeIfPresent([Template].self, forKey: .templates)) ?? d.templates
         playSounds = (try? c.decodeIfPresent(Bool.self, forKey: .playSounds)) ?? d.playSounds
         showHUD = (try? c.decodeIfPresent(Bool.self, forKey: .showHUD)) ?? d.showHUD
+        showMenuBarIcon = (try? c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon)) ?? d.showMenuBarIcon
     }
 }
 

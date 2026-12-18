@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+extension Notification.Name {
+    static let inkwellMenuBarVisibilityChanged = Notification.Name("inkwell.menuBarVisibilityChanged")
+}
+
 /// Owns the menu bar item. Left-click opens the dashboard popover; right-click (or ⌃-click)
 /// opens a native menu with the controls people reach for most: pause, provider, model, keys and triggers.
 @MainActor
@@ -37,6 +41,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         popover.contentViewController = host
         popover.behavior = .transient
         popover.animates = true
+
+        NotificationCenter.default.addObserver(forName: .inkwellMenuBarVisibilityChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyVisibility() }
+        }
+        applyVisibility()
     }
 
     // MARK: Clicks
@@ -92,6 +101,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         item.menu = nil // so the next left-click opens the popover again
     }
 
+    func applyVisibility() {
+        let show = app.settings.prefs.showMenuBarIcon
+        item.isVisible = show
+        // When the menu bar icon is hidden, show a Dock icon so the app remains accessible.
+        NSApp.setActivationPolicy(show ? .accessory : .regular)
+    }
+
     // MARK: Menu
 
     private var settings: SettingsStore { app.settings }
@@ -114,6 +130,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                             symbol: paused ? "play.circle" : "pause.circle", key: "p") { [weak self] in
             self?.settings.prefs.isEnabled.toggle()
         })
+
+        let shown = settings.prefs.showMenuBarIcon
+        let showItem = action("Show in Menu Bar", symbol: "menubar.rectangle") { [weak self] in
+            guard let self else { return }
+            self.settings.prefs.showMenuBarIcon.toggle()
+            self.applyVisibility()
+        }
+        showItem.state = shown ? .on : .off
+        menu.addItem(showItem)
 
         menu.addItem(.separator())
 
